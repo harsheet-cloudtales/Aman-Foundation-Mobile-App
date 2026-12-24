@@ -1,4 +1,5 @@
 import { useAuth } from "@/lib/useAuth";
+import { AppShell } from "@/components/layout/AppShell";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs, useRouter } from "expo-router";
 import React, { useEffect, useRef } from "react";
@@ -43,7 +44,8 @@ export default function TabLayout() {
 
   // Render tabs if authenticated
   return (
-    <Tabs
+    <AppShell>
+      <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: { display: "none" },
@@ -115,6 +117,15 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="livelihood_integrated_programs"
+        options={{
+          title: "Integrated Programs",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="git-network-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="livelihood_goat_rearing_1"
         options={{
           title: "Goat Rearing",
@@ -142,20 +153,20 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="disaster_relief_management"
+        name="hr_employee_management"
         options={{
-          title: "Disaster Relief",
+          title: "Employees",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="snow-outline" size={size} color={color} />
+            <Ionicons name="people-outline" size={size} color={color} />
           ),
         }}
       />
       <Tabs.Screen
-        name="hr_employee_management"
+        name="hr_attendance"
         options={{
-          title: "HR Management",
+          title: "Attendance Logs",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people-outline" size={size} color={color} />
+            <Ionicons name="time-outline" size={size} color={color} />
           ),
         }}
       />
@@ -186,15 +197,7 @@ export default function TabLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: "Explore",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="search-outline" size={size} color={color} />
-          ),
-        }}
-      />
     </Tabs>
+    </AppShell>
   );
 }

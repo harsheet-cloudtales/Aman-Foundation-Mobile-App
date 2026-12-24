@@ -4,6 +4,11 @@ import bcrypt from "bcryptjs";
 // ============================================
 // TYPES
 // ============================================
+export type PermissionMap = Record<
+  string,
+  { read?: boolean; write?: boolean }
+>;
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -14,8 +19,11 @@ export interface AuthUser {
   mobile?: string;
   roleId?: string;
   roleName?: string;
+  roleDisplayName?: string | null;
   status?: string;
-  permissions?: string[];
+  permissions?: string[] | PermissionMap;
+  profileIncomplete?: boolean;
+  missingProfileFields?: string[];
   [key: string]: unknown;
 }
 

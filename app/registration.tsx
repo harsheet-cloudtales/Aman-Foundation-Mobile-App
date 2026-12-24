@@ -1,9 +1,10 @@
 import { useToast } from "@/context/ToastContext";
-import { ApiError } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
+import { formatRoleLabel } from "@/lib/roles";
 import { useAuth } from "@/lib/useAuth";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -18,6 +19,21 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Icon from "react-native-vector-icons/MaterialIcons";
+
+interface Role {
+  id: string;
+  name: string;
+  displayName?: string | null;
+}
+
+const PERSON_NAME_REGEX = /^[A-Za-z][A-Za-z .'-]{0,59}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
+
+const sanitizeName = (value: string) =>
+  value
+    .replace(/[^A-Za-z\s.'-]/g, "")
+    .replace(/\s+/g, " ")
+    .slice(0, 60);
 
 export default function RegisterPage() {
   // ============================================
@@ -56,11 +72,44 @@ export default function RegisterPage() {
   const toast = useToast();
   const router = useRouter();
 
-  // Roles
-  const roles = [
-    { id: "cm0v1a2b3c4d5e6f7g8h9i0j1", name: "Fellow" },
-    { id: "cm0v1a2b3c4d5e6f7g8h9i0j2", name: "Program Manager" },
-  ];
+  // ============================================
+  // ROLES (loaded from the backend, like the web app)
+  // ============================================
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [rolesLoading, setRolesLoading] = useState(true);
+
+  useEffect(() => {
+    const loadRoles = async () => {
+      try {
+        const response = await api.get<{ success: boolean; data: Role[] }>(
+          "/api/roles",
+          false,
+        );
+
+        const displayableRoles = (response.data ?? []).filter(
+          (role) => role.name !== "ADMIN",
+        );
+
+        setRoles(displayableRoles);
+
+        if (displayableRoles.length > 0) {
+          const defaultRole = displayableRoles.find(
+            (role) => role.name === "PROGRAM_MANAGER",
+          );
+          setRoleId(defaultRole?.id ?? displayableRoles[0].id);
+        }
+      } catch (error) {
+        console.error("Failed to load roles:", error);
+        setFormError(
+          "Could not load roles. Please check your connection and try again.",
+        );
+      } finally {
+        setRolesLoading(false);
+      }
+    };
+
+    loadRoles();
+  }, []);
 
   // ============================================
   // PASSWORD STRENGTH CHECKER
@@ -111,8 +160,8 @@ export default function RegisterPage() {
     if (!firstName.trim()) {
       setFirstNameError("First name is required");
       isValid = false;
-    } else if (firstName.trim().length < 2) {
-      setFirstNameError("First name must be at least 2 characters");
+    } else if (!PERSON_NAME_REGEX.test(firstName.trim())) {
+      setFirstNameError("Use letters only");
       isValid = false;
     }
 
@@ -120,8 +169,8 @@ export default function RegisterPage() {
     if (!lastName.trim()) {
       setLastNameError("Last name is required");
       isValid = false;
-    } else if (lastName.trim().length < 2) {
-      setLastNameError("Last name must be at least 2 characters");
+    } else if (!PERSON_NAME_REGEX.test(lastName.trim())) {
+      setLastNameError("Use letters only");
       isValid = false;
     }
 
@@ -129,7 +178,7 @@ export default function RegisterPage() {
     if (!email) {
       setEmailError("Email is required");
       isValid = false;
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
+    } else if (!EMAIL_REGEX.test(email.trim())) {
       setEmailError("Please enter a valid email address");
       isValid = false;
     }
@@ -186,10 +235,8 @@ export default function RegisterPage() {
     setFormError("");
 
     try {
-      // ✅ Get selected role name
-      const selectedRole = roles.find((item) => item.id === roleId);
-
-      // ✅ Register using local storage (works offline)
+      // Creates a PENDING account in the backend; an admin must approve it
+      // before the user can sign in (same flow as the web app).
       const result = await register({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
@@ -302,7 +349,7 @@ export default function RegisterPage() {
                 <TextInput
                   value={firstName}
                   onChangeText={(text) => {
-                    setFirstName(text);
+                    setFirstName(sanitizeName(text));
                     if (firstNameError) setFirstNameError("");
                   }}
                   placeholder="Enter first name"
@@ -335,7 +382,7 @@ export default function RegisterPage() {
                 <TextInput
                   value={lastName}
                   onChangeText={(text) => {
-                    setLastName(text);
+                    setLastName(sanitizeName(text));
                     if (lastNameError) setLastNameError("");
                   }}
                   placeholder="Enter last name"
@@ -531,29 +578,33 @@ export default function RegisterPage() {
             <View style={styles.fieldGroup}>
               <Text style={styles.label}>Select your role</Text>
               <View style={styles.roleRow}>
-                {roles.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={[
-                      styles.roleButton,
-                      roleId === item.id && styles.roleButtonActive,
-                    ]}
-                    onPress={() => {
-                      setRoleId(item.id);
-                      if (roleError) setRoleError("");
-                    }}
-                    disabled={loading}
-                  >
-                    <Text
+                {rolesLoading ? (
+                  <Text style={styles.fieldError}>Loading roles...</Text>
+                ) : (
+                  roles.map((item) => (
+                    <TouchableOpacity
+                      key={item.id}
                       style={[
-                        styles.roleButtonText,
-                        roleId === item.id && styles.roleButtonTextActive,
+                        styles.roleButton,
+                        roleId === item.id && styles.roleButtonActive,
                       ]}
+                      onPress={() => {
+                        setRoleId(item.id);
+                        if (roleError) setRoleError("");
+                      }}
+                      disabled={loading}
                     >
-                      {item.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Text
+                        style={[
+                          styles.roleButtonText,
+                          roleId === item.id && styles.roleButtonTextActive,
+                        ]}
+                      >
+                        {formatRoleLabel(item)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))
+                )}
               </View>
               {roleError ? (
                 <Text style={styles.fieldError}>{roleError}</Text>

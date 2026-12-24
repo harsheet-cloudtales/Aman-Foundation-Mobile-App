@@ -1,9 +1,9 @@
 import { useToast } from "@/context/ToastContext";
-import { ApiError, checkAPIHealth } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/useAuth";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -26,7 +26,7 @@ export default function LoginPage() {
   // ============================================
   // STATE MANAGEMENT
   // ============================================
-  const [identifier, setIdentifier] = useState("admin@amanfoundation.org");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
 
@@ -35,27 +35,10 @@ export default function LoginPage() {
   const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [apiStatus, setApiStatus] = useState<"checking" | "online" | "offline">(
-    "checking",
-  );
 
   const { login } = useAuth();
   const toast = useToast();
   const router = useRouter();
-
-  // ============================================
-  // CHECK API HEALTH ON MOUNT
-  // ============================================
-  useEffect(() => {
-    const checkHealth = async () => {
-      const isHealthy = await checkAPIHealth();
-      setApiStatus(isHealthy ? "online" : "offline");
-      if (!isHealthy) {
-        console.warn("API server might be offline");
-      }
-    };
-    checkHealth();
-  }, []);
 
   // ============================================
   // VALIDATION
@@ -74,9 +57,6 @@ export default function LoginPage() {
     if (!password) {
       setPasswordError("Password is required");
       isValid = false;
-    } else if (password.length < 6) {
-      setPasswordError("Password must be at least 6 characters");
-      isValid = false;
     }
 
     return isValid;
@@ -87,10 +67,6 @@ export default function LoginPage() {
   // ============================================
   const handleLogin = async () => {
     if (!validate()) return;
-
-    if (apiStatus === "offline") {
-      console.warn("Remote API offline; continuing with local login flow");
-    }
 
     setLoading(true);
     setFormError("");
@@ -167,27 +143,6 @@ export default function LoginPage() {
           {/* ===== FORM PANEL ===== */}
           <View style={styles.formPanel}>
             <View style={styles.formInner}>
-              {/* API Status Indicator */}
-              <View style={styles.apiStatusContainer}>
-                <View
-                  style={[
-                    styles.apiStatusDot,
-                    apiStatus === "online"
-                      ? styles.apiStatusOnline
-                      : apiStatus === "offline"
-                        ? styles.apiStatusOffline
-                        : styles.apiStatusChecking,
-                  ]}
-                />
-                <Text style={styles.apiStatusText}>
-                  {apiStatus === "online"
-                    ? "Server Online"
-                    : apiStatus === "offline"
-                      ? "Server Offline · Local login available"
-                      : "Checking Server..."}
-                </Text>
-              </View>
-
               {/* Header */}
               <View style={styles.formHeader}>
                 <Text style={styles.formTitle}>Welcome back</Text>
@@ -253,9 +208,7 @@ export default function LoginPage() {
                   <View style={styles.labelRow}>
                     <Text style={styles.label}>Password</Text>
                     <TouchableOpacity
-                      onPress={() => {
-                        toast.success("Password reset will be available soon.");
-                      }}
+                      onPress={() => router.push("/forgot-password" as never)}
                       disabled={loading}
                     >
                       <Text style={styles.forgotLink}>Forgot password?</Text>
@@ -491,34 +444,6 @@ const styles = StyleSheet.create({
   },
   formInner: {
     flex: 1,
-  },
-  apiStatusContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 16,
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: "#f8fafc",
-  },
-  apiStatusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  apiStatusOnline: {
-    backgroundColor: "#10b981",
-  },
-  apiStatusOffline: {
-    backgroundColor: "#ef4444",
-  },
-  apiStatusChecking: {
-    backgroundColor: "#f59e0b",
-  },
-  apiStatusText: {
-    fontSize: 12,
-    color: "#64748b",
-    fontWeight: "500",
   },
   formHeader: {
     marginBottom: 28,

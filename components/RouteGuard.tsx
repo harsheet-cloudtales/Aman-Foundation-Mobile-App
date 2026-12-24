@@ -25,7 +25,7 @@ export function RouteGuard({ children, allowedRoles }: RouteGuardProps) {
     if (allowedRoles && user) {
       const userRole = user.roleName || user.roleId || "";
       if (!allowedRoles.includes(userRole)) {
-        router.replace("/unauthorized");
+        router.replace("/" as never);
         return;
       }
     }

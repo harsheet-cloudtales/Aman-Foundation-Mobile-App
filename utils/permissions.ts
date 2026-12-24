@@ -18,16 +18,19 @@ export type RoleLike =
       roleId?: string | null;
       roleName?: string | null;
       role?: { name?: string | null } | null;
-      permissions?: string[];
+      permissions?: string[] | Record<string, unknown>;
     }
   | null
   | undefined;
 
 export function hasPermission(
-  user: { permissions?: string[] } | null | undefined,
+  user: { permissions?: string[] | Record<string, unknown> } | null | undefined,
   permission: Permission,
 ) {
-  return !!user?.permissions?.includes(permission);
+  const permissions = user?.permissions;
+  if (!permissions) return false;
+  if (Array.isArray(permissions)) return permissions.includes(permission);
+  return Boolean(permissions[permission]);
 }
 
 export function getUserRole(user: RoleLike): UserRole {

@@ -3,7 +3,8 @@
 // ============================================
 // API CONFIGURATION
 // ============================================
-const API_BASE_URL = "https://main.d1mnwey66nth5p.amplifyapp.com";
+// Change this one line to switch the backend the whole app talks to.
+const API_BASE_URL = "https://app.amanindia.org";
 
 let cachedToken: string | null = null;
 
@@ -43,53 +44,40 @@ interface RequestOptions {
   timeout?: number;
 }
 
-// ============================================
-// API REQUEST FUNCTION WITH TIMEOUT
-// ============================================
-async function request<T = unknown>(
+async function requestAt<T>(
+  baseUrl: string,
   endpoint: string,
-  options: RequestOptions = {},
+  method: string,
+  body: unknown,
+  auth: boolean,
+  timeout: number,
 ): Promise<T> {
-  const { method = "GET", body, auth = true, timeout = 30000 } = options;
-
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    Accept: "application/json",
   };
 
   if (auth && cachedToken) {
     headers["Authorization"] = `Bearer ${cachedToken}`;
   }
 
-  const fetchOptions: RequestInit = {
-    method,
-    headers,
-  };
-
-  if (body !== undefined) {
-    fetchOptions.body = JSON.stringify(body);
-  }
-
-  const url = `${API_BASE_URL}${endpoint}`;
-
-  // Add timeout to prevent hanging
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
+  const url = `${baseUrl}${endpoint}`;
 
   try {
     console.log(` ${method} ${url}`);
-
     const res = await fetch(url, {
-      ...fetchOptions,
+      method,
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       signal: controller.signal,
     });
-
     clearTimeout(timeoutId);
     console.log(` Status: ${res.status}`);
 
-    // Handle non-JSON responses
     const contentType = res.headers.get("content-type");
     let json: any;
-
     if (contentType && contentType.includes("application/json")) {
       json = await res.json();
     } else {
@@ -114,35 +102,54 @@ async function request<T = unknown>(
     }
 
     return json;
-  } catch (error: any) {
+  } finally {
     clearTimeout(timeoutId);
+  }
+}
 
-    // Handle timeout specifically
-    if (error.name === "AbortError") {
+// ============================================
+// API REQUEST FUNCTION WITH TIMEOUT
+// ============================================
+async function request<T = unknown>(
+  endpoint: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const { method = "GET", body, auth = true, timeout = 30000 } = options;
+
+  try {
+    return await requestAt<T>(
+      API_BASE_URL,
+      endpoint,
+      method,
+      body,
+      auth,
+      timeout,
+    );
+  } catch (error: any) {
+    if (error?.name === "AbortError") {
       console.error(" Request timeout:", endpoint);
       throw new ApiError(
-        "Request timed out. Please check your internet connection.",
+        `Could not reach the Aman Foundation server (${API_BASE_URL}). Check the device internet connection and try again.`,
         408,
-        { timeout: true },
+        { timeout: true, attemptedHosts: [API_BASE_URL] },
       );
     }
 
-    // Handle network errors
     if (
       error instanceof TypeError &&
-      error.message === "Network request failed"
+      /network request failed|failed to fetch|fetch failed/i.test(
+        error.message || "",
+      )
     ) {
       console.error(" Network error:", endpoint);
       throw new ApiError(
-        "Network error. Please check your internet connection.",
+        `Could not connect to the Aman Foundation server (${API_BASE_URL}). Check the device internet connection and try again.`,
         0,
-        { networkError: true },
+        { networkError: true, attemptedHosts: [API_BASE_URL] },
       );
     }
 
-    if (error instanceof ApiError) {
-      throw error;
-    }
+    if (error instanceof ApiError) throw error;
 
     console.error(" API request failed:", error);
     throw new ApiError(
@@ -182,54 +189,87 @@ export const api = {
     auth: boolean = true,
     timeout?: number,
   ) => request<T>(endpoint, { method: "DELETE", auth, timeout }),
+
+  patch: <T = unknown>(
+    endpoint: string,
+    body?: unknown,
+    auth: boolean = true,
+    timeout?: number,
+  ) => request<T>(endpoint, { method: "PATCH", body, auth, timeout }),
+
+  remove: <T = unknown>(
+    endpoint: string,
+    body?: unknown,
+    auth: boolean = true,
+    timeout?: number,
+  ) => request<T>(endpoint, { method: "DELETE", body, auth, timeout }),
+
+  upload: <T = unknown>(
+    endpoint: string,
+    formData: FormData,
+    timeout?: number,
+    method: "POST" | "PUT" = "POST",
+  ) => upload<T>(endpoint, formData, timeout, method),
 };
 
 // ============================================
-// HEALTH CHECK FUNCTION WITH TIMEOUT
+// MULTIPART UPLOAD (attendance selfies / lesson plans)
 // ============================================
-export async function checkAPIHealth(): Promise<boolean> {
+async function upload<T = unknown>(
+  endpoint: string,
+  formData: FormData,
+  timeout: number = 60000,
+  method: "POST" | "PUT" = "POST",
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (cachedToken) headers.Authorization = `Bearer ${cachedToken}`;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
   try {
-    console.log(" Checking API health...");
-
-    // Add timeout for health check
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-    const response = await fetch(`${API_BASE_URL}/health`, {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method,
+      headers,
+      body: formData,
       signal: controller.signal,
     });
-
     clearTimeout(timeoutId);
 
-    if (response.ok) {
-      const data = await response.json();
-      console.log(" API is healthy:", data);
-      return true;
-    } else {
-      console.error(" API health check failed:", response.status);
-      return false;
+    let json: any = {};
+    try {
+      json = await response.json();
+    } catch {
+      json = {};
     }
+
+    if (!response.ok) {
+      throw new ApiError(
+        json.error ||
+          json.message ||
+          `Upload failed with status ${response.status}`,
+        response.status,
+        json,
+      );
+    }
+
+    return json as T;
   } catch (error: any) {
-    //  Don't treat offline as fatal - just return false
-    if (error.name == "AbortError") {
-      console.warn(" Health check timeout - API may be offline");
-    } else {
-      console.warn(" API is offline or unreachable:", error.message);
+    clearTimeout(timeoutId);
+    if (error.name === "AbortError") {
+      throw new ApiError("Upload timed out. Please try again.", 408, {
+        timeout: true,
+      });
     }
-    return false;
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(
+      error instanceof Error ? error.message : "Upload failed",
+      0,
+      { originalError: error },
+    );
   }
 }
 
-// ============================================
-// GET API BASE URL (For debugging)
-// ============================================
 export function getApiBaseUrl(): string {
   return API_BASE_URL;
 }
-
-// ============================================
-// CHECK IF API IS CONFIGURED
-// ============================================
-// export function isApiConfigured(): boolean {
-//   return API_BASE_URL !== "" && API_BASE_URL !== "https://your-api-url.com";
-// }
